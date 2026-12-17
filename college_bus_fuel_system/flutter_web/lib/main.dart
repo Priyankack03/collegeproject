@@ -6,6 +6,7 @@ import 'screens/bunk_analytics_screen.dart';
 import 'screens/bunk_dashboard_screen.dart';
 import 'screens/bunk_scanned_bills_screen.dart';
 import 'screens/driver_dashboard_screen.dart';
+import 'screens/driver_live_tracking_screen.dart';
 import 'screens/driver_qr_code_screen.dart';
 import 'screens/driver_route_timeline_screen.dart';
 import 'screens/driver_ticket_history_screen.dart';
@@ -17,6 +18,7 @@ import 'screens/raise_fuel_ticket_screen.dart';
 import 'screens/schedule_management_screen.dart';
 import 'screens/student_bus_schedule_screen.dart';
 import 'screens/student_home_screen.dart';
+import 'screens/student_live_tracking_screen.dart';
 import 'screens/student_route_timeline_screen.dart';
 import 'screens/user_management_screen.dart';
 import 'services/auth_provider.dart';
@@ -148,6 +150,11 @@ class _RootRouterState extends State<_RootRouter> {
           scheduleId: schedId,
           onBack: _goBack,
         );
+      } else if (_currentRoute == '/live-bus') {
+        body = StudentLiveTrackingScreen(
+          onBack: _goBack,
+          onGoBusRoute: () => _navigate('/bus-route'),
+        );
       } else if (_currentRoute == '/bus-route') {
         body = StudentBusScheduleScreen(
           onBack: _goBack,
@@ -156,6 +163,7 @@ class _RootRouterState extends State<_RootRouter> {
       } else {
         body = StudentHomeScreen(
           onOpenBusRoute: () => _navigate('/bus-route'),
+          onOpenLiveTracking: () => _navigate('/live-bus'),
         );
       }
     } else if (auth.isBunk) {
@@ -191,12 +199,17 @@ class _RootRouterState extends State<_RootRouter> {
             onGoRaiseTicket: () => _navigate('/raise-ticket'),
           );
           break;
+        case '/live-tracking':
+          body = DriverLiveTrackingScreen(onBack: _goBack);
+          break;
         case '/driver-route':
           body = DriverRouteTimelineScreen(onBack: _goBack);
           break;
         case '/':
         default:
-          body = const DriverDashboardScreen();
+          body = DriverDashboardScreen(
+            onOpenLiveTracking: () => _navigate('/live-tracking'),
+          );
           break;
       }
     } else {

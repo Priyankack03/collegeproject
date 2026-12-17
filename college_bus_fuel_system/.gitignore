@@ -27,6 +27,7 @@ htmlcov/
 
 # Databases, backups, and verification artifacts
 *.sql
+!php_backend/database/*.sql
 *.db
 *.sqlite3
 college_bus_fuel.db
@@ -38,8 +39,10 @@ bill_images_manifest_*.json
 
 # User Uploads & Receipts (protect privacy and avoid large binaries)
 dart_backend/uploads/bills/*
+php_backend/uploads/bills/*
 uploads/bills/*
 !dart_backend/uploads/bills/.gitkeep
+!php_backend/uploads/bills/.gitkeep
 !uploads/bills/.gitkeep
 
 # Node / React Frontend

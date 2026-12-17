@@ -22,7 +22,10 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  static const String defaultHotspotUrl = 'http://10.212.228.37:5000';
+  static const String defaultHotspotUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://172.24.238.105:5000',
+  );
   static const String _tokenKey = 'college_fuel_token';
   static const String _serverUrlKey = 'gmu_server_url';
 

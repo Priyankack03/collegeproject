@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io' show SocketException;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/api_client.dart';
@@ -23,6 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _needsSetup = false;
   bool _showServerConfig = false;
   String? _serverTestStatus; // testing, success, failed
+  String _serverDiagnostic = '';
   String _error = '';
 
   @override
@@ -64,18 +67,28 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _testServer() async {
-    setState(() => _serverTestStatus = 'testing');
-    try {
-      final ok = await ApiClient.testHealthUrl(_serverCtrl.text);
-      if (ok) {
-        await ApiClient.setServerUrl(_serverCtrl.text);
-        if (mounted) setState(() => _serverTestStatus = 'success');
-        _checkSetup();
-      } else {
-        if (mounted) setState(() => _serverTestStatus = 'failed');
-      }
-    } catch (_) {
-      if (mounted) setState(() => _serverTestStatus = 'failed');
+    setState(() {
+      _serverTestStatus = 'testing';
+      _serverDiagnostic = '';
+    });
+    final res = await ApiClient.testHealthDetailed(_serverCtrl.text);
+    if (!mounted) return;
+    if (res.ok) {
+      final normalized = ApiClient.normalizeServerUrl(_serverCtrl.text);
+      await ApiClient.setServerUrl(normalized);
+      if (!mounted) return;
+      _serverCtrl.text = normalized;
+      setState(() {
+        _serverTestStatus = 'success';
+        _serverDiagnostic = res.message;
+        _error = '';
+      });
+      _checkSetup();
+    } else {
+      setState(() {
+        _serverTestStatus = 'failed';
+        _serverDiagnostic = res.message;
+      });
     }
   }
 
@@ -87,13 +100,20 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    final auth = context.read<AuthProvider>();
+    final enteredServer = ApiClient.normalizeServerUrl(_serverCtrl.text);
+    if (enteredServer.isNotEmpty && enteredServer != ApiClient.getServerUrl()) {
+      await ApiClient.setServerUrl(enteredServer);
+      if (!mounted) return;
+      _serverCtrl.text = enteredServer;
+    }
+
     setState(() {
       _loading = true;
       _error = '';
     });
 
     try {
-      final auth = context.read<AuthProvider>();
       if (_roleTab == 'STUDENT') {
         await auth.studentLogin(id, pw);
       } else {
@@ -101,10 +121,30 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } catch (_) {
+    } on TimeoutException {
+      final target = ApiClient.getBaseApiUrl();
       if (mounted) {
         setState(() {
-          _error = 'Cannot reach backend server. Check Server IP settings below.';
+          _error = 'Timed out reaching backend ($target). Check hotspot Wi-Fi and Windows Firewall port 5000.';
+          _serverDiagnostic = 'Timed out connecting to $target/health';
+          _showServerConfig = true;
+        });
+      }
+    } on SocketException catch (e) {
+      final target = ApiClient.getBaseApiUrl();
+      if (mounted) {
+        setState(() {
+          _error = 'Cannot reach backend at $target (${e.message}). Check Server IP settings below.';
+          _serverDiagnostic = 'Connection error at $target/health: ${e.message}';
+          _showServerConfig = true;
+        });
+      }
+    } catch (e) {
+      final target = ApiClient.getBaseApiUrl();
+      if (mounted) {
+        setState(() {
+          _error = 'Cannot reach backend server ($target). Check Server IP settings below.';
+          _serverDiagnostic = e.toString();
           _showServerConfig = true;
         });
       }
@@ -420,8 +460,23 @@ class _LoginScreenState extends State<LoginScreen> {
                                               TextField(
                                                 controller: _serverCtrl,
                                                 style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                                                decoration: const InputDecoration(hintText: 'http://127.0.0.1:5000'),
+                                                decoration: InputDecoration(
+                                                  hintText: ApiClient.defaultHotspotUrl,
+                                                  helperText: 'Emulator: http://10.0.2.2:5000 • Phone: http://<laptop-ip>:5000',
+                                                  helperStyle: const TextStyle(fontSize: 10, color: GmuColors.slate500),
+                                                ),
                                               ),
+                                              if (_serverDiagnostic.isNotEmpty) ...[
+                                                const SizedBox(height: 6),
+                                                Text(
+                                                  _serverDiagnostic,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    color: _serverTestStatus == 'success' ? GmuColors.emerald700 : GmuColors.rose700,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
                                               const SizedBox(height: 8),
                                               Row(
                                                 children: [
@@ -440,7 +495,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                                     onPressed: () async {
                                                       await ApiClient.setServerUrl('');
                                                       _serverCtrl.text = ApiClient.getServerUrl();
-                                                      setState(() => _serverTestStatus = null);
+                                                      setState(() {
+                                                        _serverTestStatus = null;
+                                                        _serverDiagnostic = '';
+                                                      });
                                                     },
                                                     child: const Text('Reset', style: TextStyle(fontSize: 12)),
                                                   ),

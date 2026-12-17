@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -5,6 +6,20 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class ServerHealthResult {
+  final bool ok;
+  final String testedUrl;
+  final int? statusCode;
+  final String message;
+
+  const ServerHealthResult({
+    required this.ok,
+    required this.testedUrl,
+    this.statusCode,
+    required this.message,
+  });
+}
 
 class ApiException implements Exception {
   final int statusCode;
@@ -24,7 +39,11 @@ class ApiException implements Exception {
 
 class ApiClient {
   static const String defaultEmulatorUrl = 'http://10.0.2.2:5000';
-  static const String defaultHotspotUrl = 'http://10.212.228.37:5000';
+  // Configurable at build time via: --dart-define=API_BASE_URL=http://<LAN_IP>:5000
+  static const String configuredBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://172.24.238.105:5000',
+  );
   static const String _tokenKey = 'college_fuel_token';
   static const String _serverUrlKey = 'gmu_server_url';
 
@@ -37,6 +56,15 @@ class ApiClient {
     _cachedToken = prefs.getString(_tokenKey);
     _customServerUrl = prefs.getString(_serverUrlKey) ?? '';
     _isAndroidEmulator = await _detectAndroidEmulator();
+
+    if (!kIsWeb && Platform.isAndroid && !_isAndroidEmulator && _customServerUrl.isNotEmpty) {
+      final parsed = Uri.tryParse(normalizeServerUrl(_customServerUrl));
+      final host = (parsed?.host ?? '').toLowerCase();
+      if (host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2') {
+        _customServerUrl = '';
+        await prefs.remove(_serverUrlKey);
+      }
+    }
   }
 
   /// Detects QEMU Android emulator networking (10.0.2.x) so physical phones
@@ -56,9 +84,27 @@ class ApiClient {
     return false;
   }
 
+  static String normalizeServerUrl(String raw) {
+    var trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.isEmpty) return '';
+    if (trimmed.toLowerCase().endsWith('/api')) {
+      trimmed = trimmed.substring(0, trimmed.length - 4);
+    }
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      trimmed = 'http://$trimmed';
+    }
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null && !parsed.hasPort && parsed.host.isNotEmpty) {
+      trimmed = parsed.replace(port: 5000).toString();
+    }
+    return trimmed.replaceAll(RegExp(r'/+$'), '');
+  }
+
+  static String get defaultHotspotUrl => normalizeServerUrl(configuredBaseUrl);
+
   static String getServerUrl() {
     if (_customServerUrl.isNotEmpty) {
-      return _customServerUrl.replaceAll(RegExp(r'/+$'), '');
+      return normalizeServerUrl(_customServerUrl);
     }
     if (!kIsWeb && Platform.isAndroid) {
       return _isAndroidEmulator ? defaultEmulatorUrl : defaultHotspotUrl;
@@ -73,7 +119,7 @@ class ApiClient {
 
   static Future<void> setServerUrl(String url) async {
     final prefs = await SharedPreferences.getInstance();
-    final trimmed = url.trim().replaceAll(RegExp(r'/+$'), '');
+    final trimmed = normalizeServerUrl(url);
     if (trimmed.isEmpty) {
       _customServerUrl = '';
       await prefs.remove(_serverUrlKey);
@@ -230,10 +276,80 @@ class ApiClient {
     throw ApiException(res.statusCode, 'Failed to download Fuel Station PDF report.');
   }
 
+  static Future<ServerHealthResult> testHealthDetailed(String baseServerUrl) async {
+    final clean = normalizeServerUrl(baseServerUrl);
+    if (clean.isEmpty) {
+      return const ServerHealthResult(
+        ok: false,
+        testedUrl: '',
+        message: 'Enter the laptop IP address (e.g. http://172.24.238.105:5000).',
+      );
+    }
+    final healthUrl = '$clean/api/health';
+    final uri = Uri.tryParse(healthUrl);
+    if (uri == null || uri.host.isEmpty) {
+      return ServerHealthResult(
+        ok: false,
+        testedUrl: healthUrl,
+        message: 'Invalid Server URL: $clean',
+      );
+    }
+    try {
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        String engineInfo = '';
+        try {
+          final parsed = jsonDecode(res.body);
+          if (parsed is Map<String, dynamic> && parsed['engine'] != null) {
+            engineInfo = ' (${parsed['engine']})';
+          }
+        } catch (_) {}
+        return ServerHealthResult(
+          ok: true,
+          testedUrl: healthUrl,
+          statusCode: 200,
+          message: 'Connected to $healthUrl$engineInfo',
+        );
+      }
+      String detail = 'HTTP ${res.statusCode}';
+      try {
+        final parsed = jsonDecode(res.body);
+        if (parsed is Map<String, dynamic> && parsed['error'] != null) {
+          detail = parsed['error'].toString();
+        }
+      } catch (_) {}
+      return ServerHealthResult(
+        ok: false,
+        testedUrl: healthUrl,
+        statusCode: res.statusCode,
+        message: 'Backend reached at $healthUrl but returned HTTP ${res.statusCode}: $detail',
+      );
+    } on TimeoutException {
+      return ServerHealthResult(
+        ok: false,
+        testedUrl: healthUrl,
+        message:
+            'Timed out connecting to $healthUrl. Verify phone and laptop share the same hotspot/Wi-Fi and Windows Firewall allows php.exe on port 5000.',
+      );
+    } on SocketException catch (e) {
+      return ServerHealthResult(
+        ok: false,
+        testedUrl: healthUrl,
+        message:
+            'Network error reaching $healthUrl (${e.message}). Ensure start_backend.bat is running on 0.0.0.0:5000 and Windows Firewall allows port 5000.',
+      );
+    } catch (e) {
+      return ServerHealthResult(
+        ok: false,
+        testedUrl: healthUrl,
+        message: 'Unable to reach $healthUrl: $e',
+      );
+    }
+  }
+
   static Future<bool> testHealthUrl(String baseServerUrl) async {
-    final clean = baseServerUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    final res = await http.get(Uri.parse('$clean/api/health')).timeout(const Duration(seconds: 5));
-    return res.statusCode == 200;
+    final res = await testHealthDetailed(baseServerUrl);
+    return res.ok;
   }
 
   static Map<String, dynamic> _handleResponse(http.Response res) {

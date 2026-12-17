@@ -8,7 +8,9 @@ import '../utils/date_utils.dart';
 import '../widgets/stat_card.dart';
 
 class DriverDashboardScreen extends StatefulWidget {
-  const DriverDashboardScreen({super.key});
+  final VoidCallback? onOpenLiveTracking;
+
+  const DriverDashboardScreen({super.key, this.onOpenLiveTracking});
 
   @override
   State<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
@@ -132,10 +134,23 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            OutlinedButton.icon(
-              onPressed: _fetchDriverData,
-              icon: const Icon(Icons.refresh, size: 16),
-              label: const Text('Refresh', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (widget.onOpenLiveTracking != null)
+                  ElevatedButton.icon(
+                    onPressed: widget.onOpenLiveTracking,
+                    style: ElevatedButton.styleFrom(backgroundColor: GmuColors.maroon, foregroundColor: GmuColors.gold),
+                    icon: const Icon(Icons.gps_fixed, size: 16),
+                    label: const Text('Live Trip GPS', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _fetchDriverData,
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('Refresh', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                ),
+              ],
             ),
           ],
         ),

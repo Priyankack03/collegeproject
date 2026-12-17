@@ -68,6 +68,7 @@ class _AppShellState extends State<AppShell> {
           items: [
             NavItemDef(route: '/', label: 'Home', icon: Icons.home_outlined),
             NavItemDef(route: '/bus-route', label: 'Bus Route', icon: Icons.route_outlined),
+            NavItemDef(route: '/live-bus', label: 'Live Bus Tracking', icon: Icons.location_on_outlined),
           ],
         ),
       ];
@@ -78,6 +79,7 @@ class _AppShellState extends State<AppShell> {
           title: 'DRIVER OPERATIONS',
           items: [
             NavItemDef(route: '/', label: 'Driver Dashboard', icon: Icons.dashboard_outlined),
+            NavItemDef(route: '/live-tracking', label: 'Live Trip Tracking', icon: Icons.gps_fixed),
             NavItemDef(route: '/raise-ticket', label: 'Raise Fuel Ticket', icon: Icons.confirmation_number_outlined),
             NavItemDef(route: '/ticket-history', label: 'My Fuel Ticket History', icon: Icons.history_outlined),
             NavItemDef(route: '/my-qr', label: 'My QR Code', icon: Icons.qr_code_2),

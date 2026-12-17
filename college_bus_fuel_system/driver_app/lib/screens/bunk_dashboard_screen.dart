@@ -727,7 +727,15 @@ class _BunkDashboardScreenState extends State<BunkDashboardScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('RECENT STATION DISPENSING HISTORY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: GmuColors.slate700)),
+                const Expanded(
+                  child: Text(
+                    'RECENT STATION DISPENSING HISTORY',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: GmuColors.slate700),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 TextButton.icon(
                   onPressed: _loadingHistory ? null : _fetchHistory,
                   icon: const Icon(Icons.refresh, size: 15),
